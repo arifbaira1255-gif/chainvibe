@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: write
+  # Deleting this workflow file in the same commit needs this scope.
+  workflows: write
 
 jobs:
   bootstrap:
