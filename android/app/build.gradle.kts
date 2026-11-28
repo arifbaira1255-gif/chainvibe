@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -20,7 +22,9 @@ plugins {
 val keystorePropertiesFile = rootProject.file("../android-keystore/keystore.properties")
 val hasReleaseKeystore = keystorePropertiesFile.exists()
 
-val keystoreProperties = java.util.Properties().apply {
+// `java` alone resolves to Gradle's `java` extension inside a .kts script, so
+// java.util.Properties is imported explicitly at the top of this file.
+val keystoreProperties = Properties().apply {
     if (hasReleaseKeystore) {
         keystorePropertiesFile.inputStream().use { load(it) }
     }
