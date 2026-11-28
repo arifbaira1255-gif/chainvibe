@@ -120,6 +120,20 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Drop stale Groovy Gradle files
+        run: |
+          # `flutter create` writes Kotlin DSL (build.gradle.kts). The archive
+          # also carries older Groovy files from an earlier template. Gradle
+          # prefers the Groovy file when both exist, and that stale one fails
+          # with "DependencyHandler.module(Object)". Remove the duplicates.
+          for f in android/build.gradle android/settings.gradle android/app/build.gradle; do
+            if [ -f "$f" ] && [ -f "${f}.kts" ]; then
+              echo "removing stale $f (keeping ${f}.kts)"
+              rm -f "$f"
+            fi
+          done
+          ls -la android/ android/app/ | grep -i gradle
+
       - name: Analyze
         run: flutter analyze
 
@@ -149,6 +163,10 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          # A keystore committed to the repo is used by default, so the build
+          # needs no manual setup. If the repository owner has since added a
+          # private keystore as secrets, that one wins — which is what you want
+          # before publishing anywhere real.
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "Using the keystore from repository secrets."
             mkdir -p android-keystore
