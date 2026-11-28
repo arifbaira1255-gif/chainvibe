@@ -1,0 +1,51 @@
+name: Bootstrap source
+
+# One-shot: unpacks the source archive committed as base64 chunks, fills in the
+# platform scaffolding Flutter generates, then commits the real tree and removes
+# itself. Safe to re-run; it is idempotent.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.24.5
+          cache: true
+
+      - name: Reassemble and extract
+        run: |
+          set -euo pipefail
+          cat .bootstrap/c0* > /tmp/src.b64
+          base64 -d /tmp/src.b64 > /tmp/src.tar.xz
+          tar -xJf /tmp/src.tar.xz -C .
+          echo "extracted:"
+          ls -la | head -20
+
+      - name: Fill in platform scaffolding
+        run: |
+          set -euo pipefail
+          # Generates android/ and web/ boilerplate (gradle wrapper jar, launcher
+          # icons, gradle.properties) that is not worth storing in the archive.
+          flutter create --platforms=android,web --project-name chainvibe --org com.zuno . || true
+          # Re-extract so our own files win over anything flutter create rewrote.
+          tar -xJf /tmp/src.tar.xz -C .
+
+      - name: Commit
+        run: |
+          set -euo pipefail
+          rm -rf .bootstrap .github/workflows/bootstrap.yml
+          git config user.name  "ChainVibe Bootstrap"
+          git config user.email "bootstrap@chainvibe.local"
+          git add -A
+          git commit -m "ChainVibe: full source (Flutter app + self-hosted API)" || echo "nothing to commit"
+          git push
