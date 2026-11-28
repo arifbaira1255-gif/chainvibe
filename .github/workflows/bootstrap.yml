@@ -9,8 +9,6 @@ on:
 
 permissions:
   contents: write
-  # Deleting this workflow file in the same commit needs this scope.
-  workflows: write
 
 jobs:
   bootstrap:
@@ -42,7 +40,6 @@ jobs:
       - name: Commit
         run: |
           set -euo pipefail
-          rm -f .github/workflows/bootstrap.yml
           git config user.name  "ChainVibe Bootstrap"
           git config user.email "bootstrap@chainvibe.local"
           git add -A
