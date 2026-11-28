@@ -1,0 +1,67 @@
+# ChainVibe — self-hosted stack
+#
+# One command brings up PostgreSQL, the API and the web build:
+#
+#   docker compose up -d --build
+#
+# Then open http://localhost:8080
+#
+# Nothing here depends on a hosted backend service. The database is a real
+# PostgreSQL 15 instance with a named volume, so data survives a restart.
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chainvibe
+      POSTGRES_USER: chainvibe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chainvibe}
+    volumes:
+      - chainvibe-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chainvibe -d chainvibe"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Not published: only the API needs to reach it.
+    expose:
+      - "5432"
+
+  api:
+    build:
+      context: ./server
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://chainvibe:${POSTGRES_PASSWORD:-chainvibe}@db:5432/chainvibe
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set — see .env.example}
+      PORT: "8080"
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - chainvibe-media:/data/uploads
+    ports:
+      - "${API_PORT:-8080}:8080"
+    # Apply the schema on every boot. The migrations are idempotent, so this is
+    # safe to run repeatedly and is how a deploy picks up a new one.
+    command: sh -c "node src/migrate.js && node src/index.js"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        API_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-3000}:80"
+
+volumes:
+  chainvibe-db:
+  chainvibe-media:

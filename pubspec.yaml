@@ -1,0 +1,52 @@
+name: chainvibe
+description: "ChainVibe — a co-creation and remix social app. Post Sparks, Chain them, watch the tree grow."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+
+  # State management
+  flutter_riverpod: ^3.5.0
+
+  # Routing + deep links
+  go_router: ^18.1.4
+
+  # Backend (our own API)
+  http: ^1.6.0
+  http_parser: ^4.1.2
+  shared_preferences: ^2.5.3
+
+  # Media
+  video_player: ^2.14.1
+  just_audio: ^0.10.6
+  image_picker: ^1.2.4
+  cached_network_image: ^4.0.7
+
+  # UI
+  google_fonts: ^9.0.0
+  shimmer: ^4.0.0
+  flutter_animate: ^4.5.2
+
+  # Utilities
+  intl: ^0.20.3
+  timeago: ^3.7.1
+  uuid: ^4.6.0
+  share_plus: ^13.3.1
+  path_provider: ^2.1.6
+
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

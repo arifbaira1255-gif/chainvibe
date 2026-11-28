@@ -1,0 +1,27 @@
+# Web image: builds the Flutter web bundle, then serves it with nginx.
+#
+# The API base URL is baked in at build time because Flutter compiles
+# `String.fromEnvironment` into the binary — it cannot be changed at runtime.
+
+FROM ghcr.io/cirruslabs/flutter:stable AS build
+
+WORKDIR /app
+
+ARG API_BASE_URL=http://localhost:8080
+ARG SHARE_BASE_URL=https://arifbaira1255-gif.github.io/chainvibe
+
+COPY pubspec.yaml pubspec.lock* ./
+RUN flutter pub get
+
+COPY . .
+
+RUN flutter build web --release --no-wasm-dry-run \
+    --dart-define=API_BASE_URL=${API_BASE_URL} \
+    --dart-define=SHARE_BASE_URL=${SHARE_BASE_URL}
+
+FROM nginx:alpine
+
+COPY --from=build /app/build/web /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80

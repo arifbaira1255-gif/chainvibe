@@ -1,0 +1,21 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # `package:flutter/material.dart` is flagged as deprecated in favour of
+    # `material_ui` on this SDK channel. Migrating the whole app to a package
+    # that is still stabilising would be a bigger risk than the warning, so it
+    # is silenced deliberately rather than left to drown out real findings.
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - android/**
+    - web/**
+
+linter:
+  rules:
+    # `(_, __)` is the idiomatic way to say "unused positional parameter" in a
+    # builder callback; the newer single-underscore rule is cosmetic.
+    unnecessary_underscores: false
+    # `'${x}'` is sometimes clearer than `'$x'` when the expression is long.
+    unnecessary_brace_in_string_interps: false
