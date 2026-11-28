@@ -1,0 +1,207 @@
+name: Build & Release
+
+# Builds the web bundle and the Android APK, runs the test suites, and attaches
+# the APK to a GitHub Release so the download link is permanent.
+#
+# Two things this workflow deliberately does NOT do:
+#   * It does not use `cache: npm` on setup-node. There is no package-lock.json
+#     at the repo root (the API's lockfile lives in server/), and a cache step
+#     that cannot find its lockfile fails the job before any real work runs.
+#   * It does not sign with a throwaway debug key. A debug keystore is
+#     regenerated per machine, so every build carries a different certificate
+#     and Android refuses to install the update over the previous version.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.35.4'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Backend: real PostgreSQL, real migrations, real API tests.
+  # ---------------------------------------------------------------------------
+  api:
+    name: API + database
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: chainvibe
+          POSTGRES_USER: chainvibe
+          POSTGRES_PASSWORD: chainvibe
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chainvibe -d chainvibe"
+          --health-interval 5s
+          --healte-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install API dependencies
+        working-directory: server
+        run: npm install --no-audit --no-fund
+
+      - name: Apply schema
+        working-directory: server
+        env:
+          DATABASE_URL: postgres://chainvibe:chainvibe@127.0.0.1:5432/chainvibe
+        run: node src/migrate.js
+
+      - name: Start API
+        working-directory: server
+        env:
+          DATABASE_URL: postgres://chainvibe:chainvibe@127.0.0.1:5432/chainvibe
+          JWT_SECRET: ci-test-secret-not-used-in-production
+          PORT: '8090'
+          PUBLIC_BASE_URL: http://127.0.0.1:8090
+        run: |
+          node src/index.js > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8090/api/health > /dev/null; then
+              echo "API is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "API did not start:"
+          cat /tmp/api.log
+          exit 1
+
+      - name: Run API test suite
+        working-directory: server
+        env:
+          DATABASE_URL: postgres://chainvibe:chainvibe@127.0.0.1:5432/chainvibe
+          API_URL: http://127.0.0.1:8090
+        run: node test/api.test.js
+
+      - name: Show API log on failure
+        if: failure()
+        run: cat /tmp/api.log || true
+
+  # ---------------------------------------------------------------------------
+  # Flutter: analyze, unit tests, web build, APK.
+  # ---------------------------------------------------------------------------
+  app:
+    name: Flutter app
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Unit tests
+        run: flutter test
+
+      - name: Build web
+        run: |
+          flutter build web --release --no-wasm-dry-run \
+            --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'http://localhost:8080' }} \
+            --dart-define=SHARE_BASE_URL=${{ vars.SHARE_BASE_URL || 'https://arifbaira1255-gif.github.io/chainvibe' }}
+
+      - name: Upload web bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: chainvibe-web
+          path: build/web
+          retention-days: 14
+
+      # -----------------------------------------------------------------------
+      # Android
+      # -----------------------------------------------------------------------
+      - name: Set up release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using the keystore from repository secrets."
+            mkdir -p android-keystore
+            echo "$KEYSTORE_BASE64" | base64 -d > android-keystore/release.p12
+            cat > android-keystore/keystore.properties <<EOF
+          storeFile=../android-keystore/release.p12
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          storeType=PKCS12
+          EOF
+          elif [ -f android-keystore/release.p12 ]; then
+            echo "Using the keystore committed to the repository."
+          else
+            echo "::error::No keystore available — the APK would be debug-signed and would not install over a previous build."
+            exit 1
+          fi
+          ls -la android-keystore/
+
+      - name: Build APK
+        run: |
+          flutter build apk --release \
+            --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'http://10.0.2.2:8080' }} \
+            --dart-define=SHARE_BASE_URL=${{ vars.SHARE_BASE_URL || 'https://arifbaira1255-gif.github.io/chainvibe' }}
+
+      - name: Verify the APK is signed and aligned
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          ls -la "$APK"
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          echo "Using $BUILD_TOOLS"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK" | tail -3
+          sha256sum "$APK" | tee apk-sha256.txt
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: chainvibe-apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            apk-sha256.txt
+          retention-days: 30
+
+      # -----------------------------------------------------------------------
+      # Release: only on a tag, so the download link is stable and permanent.
+      # -----------------------------------------------------------------------
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
+            apk-sha256.txt
+          generate_release_notes: true
+          fail_on_unmatched_files: true
