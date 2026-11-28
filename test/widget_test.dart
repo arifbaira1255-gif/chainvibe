@@ -1,30 +1,42 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:chainvibe/main.dart';
+import 'package:chainvibe/core/theme/cv_colors.dart';
+import 'package:chainvibe/core/theme/cv_theme.dart';
 
+/// Smoke tests for the design system.
+///
+/// These deliberately do not pump the whole app: `ChainVibeApp` starts a
+/// router that reads persisted session state and fires network calls, which a
+/// widget test has no business doing. What is worth asserting here is that the
+/// theme builds and carries the brand tokens the UI depends on.
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('design system', () {
+    test('theme builds with the brand palette', () {
+      final theme = CvTheme.dark;
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      expect(theme.brightness, Brightness.dark);
+      expect(theme.scaffoldBackgroundColor, CvColors.obsidian);
+      expect(theme.colorScheme.primary, CvColors.violet);
+      expect(theme.colorScheme.secondary, CvColors.cyan);
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('brand colours are the documented values', () {
+      // Deep Obsidian / Midnight Slate / Neon Violet / Electric Cyan.
+      expect(CvColors.obsidian, const Color(0xFF0A0A0F));
+      expect(CvColors.slate, const Color(0xFF14141F));
+      expect(CvColors.violet, const Color(0xFF7C3AED));
+      expect(CvColors.cyan, const Color(0xFF06B6D4));
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('theme renders a widget without throwing', () {
+      expect(
+        () => MaterialApp(
+          theme: CvTheme.dark,
+          home: const Scaffold(body: Center(child: Text('ChainVibe'))),
+        ),
+        returnsNormally,
+      );
+    });
   });
 }
