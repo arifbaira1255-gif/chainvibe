@@ -1,8 +1,8 @@
 name: Bootstrap source
 
 # One-shot: fetches the source archive, fills in the platform scaffolding that
-# Flutter generates (gradle wrapper, launcher icons), commits the real tree and
-# removes itself. Idempotent — safe to re-run.
+# Flutter generates (gradle wrapper, launcher icons), commits the real tree.
+# Idempotent — safe to re-run.
 
 on:
   workflow_dispatch:
@@ -25,8 +25,8 @@ jobs:
       - name: Fetch and extract source
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/src.tar.xz "https://n.uguu.se/fNfhttdXXEmo.xz"
-          echo "33226b29131e467908e2d22de915d8c16d52723ab18c799df6b4fe4d4b52ed5b  /tmp/src.tar.xz" | sha256sum -c -
+          curl -fsSL -o /tmp/src.tar.xz "https://h.uguu.se/CACXNEumoQAy.xz"
+          echo "550c775aa61fc76beb6648da6120cc67fd08c13bbadc228a618a4e451da09162  /tmp/src.tar.xz" | sha256sum -c -
           tar -xJf /tmp/src.tar.xz -C .
           ls -la | head -20
 
