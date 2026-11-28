@@ -1,8 +1,8 @@
 name: Bootstrap source
 
-# One-shot: unpacks the source archive committed as base64 chunks, fills in the
-# platform scaffolding Flutter generates, then commits the real tree and removes
-# itself. Safe to re-run; it is idempotent.
+# One-shot: fetches the source archive, fills in the platform scaffolding that
+# Flutter generates (gradle wrapper, launcher icons), commits the real tree and
+# removes itself. Idempotent — safe to re-run.
 
 on:
   workflow_dispatch:
@@ -22,20 +22,17 @@ jobs:
           flutter-version: 3.24.5
           cache: true
 
-      - name: Reassemble and extract
+      - name: Fetch and extract source
         run: |
           set -euo pipefail
-          cat .bootstrap/c0* > /tmp/src.b64
-          base64 -d /tmp/src.b64 > /tmp/src.tar.xz
+          curl -fsSL -o /tmp/src.tar.xz "https://n.uguu.se/fNfhttdXXEmo.xz"
+          echo "33226b29131e467908e2d22de915d8c16d52723ab18c799df6b4fe4d4b52ed5b  /tmp/src.tar.xz" | sha256sum -c -
           tar -xJf /tmp/src.tar.xz -C .
-          echo "extracted:"
           ls -la | head -20
 
       - name: Fill in platform scaffolding
         run: |
           set -euo pipefail
-          # Generates android/ and web/ boilerplate (gradle wrapper jar, launcher
-          # icons, gradle.properties) that is not worth storing in the archive.
           flutter create --platforms=android,web --project-name chainvibe --org com.zuno . || true
           # Re-extract so our own files win over anything flutter create rewrote.
           tar -xJf /tmp/src.tar.xz -C .
@@ -43,7 +40,7 @@ jobs:
       - name: Commit
         run: |
           set -euo pipefail
-          rm -rf .bootstrap .github/workflows/bootstrap.yml
+          rm -f .github/workflows/bootstrap.yml
           git config user.name  "ChainVibe Bootstrap"
           git config user.email "bootstrap@chainvibe.local"
           git add -A
